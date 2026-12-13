@@ -1,19 +1,63 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SK2 DATA</title>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SK2 DATA | Customer Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f2f6ff;color:#14213d;font-family:Arial,sans-serif}header{padding:25px 18px 35px;background:linear-gradient(120deg,#071b3b,#1769ff);color:white}.wrap{max-width:900px;margin:auto}.brand{font-weight:900;font-size:23px}.tag{font-size:12px;color:#d9e8ff;margin-top:4px}.hero{font-size:34px;font-weight:800;margin:30px 0 8px}.desc{color:#e1ecff}.main{padding:22px 15px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{background:white;border:1px solid #e1e8f3;border-radius:18px;padding:21px;box-shadow:0 8px 25px #163d7510}h2{margin:0 0 7px}p{color:#65738b;font-size:13px;line-height:1.5}.tabs{display:flex;background:#edf3ff;padding:4px;border-radius:10px;margin:18px 0}.tabs button{flex:1;border:0;background:transparent;padding:11px;border-radius:8px;font-weight:bold}.tabs .active{background:white;color:#1769ff}label{display:block;font-size:12px;font-weight:bold;margin:12px 0 6px}input{width:100%;padding:13px;border:1px solid #d8e2f0;border-radius:10px;font-size:15px}.primary{width:100%;padding:14px;border:0;border-radius:10px;background:#1769ff;color:white;font-weight:bold;margin-top:17px}.notice{display:none;padding:12px;border-radius:9px;background:#eafaf3;color:#08764e;font-size:13px;margin-top:12px}.notice.show{display:block}.error{background:#fff0f0;color:#a22}.hidden{display:none!important}.item{padding:13px;border:1px solid #e3eaf5;border-radius:12px;margin:10px 0;font-size:14px}.small{font-size:12px;color:#68758a}footer{text-align:center;padding:20px;color:#8490a3;font-size:12px}@media(max-width:650px){.grid{grid-template-columns:1fr}.hero{font-size:29px}}
-</style></head><body>
-<header><div class="wrap"><div class="brand">SK2 DATA</div><div class="tag">Your Connection, Our Priority</div><div class="hero">Stay connected.<br>Stay ahead.</div><div class="desc">Your simple destination for data and airtime.</div></div></header>
-<div class="main wrap"><div class="grid"><section class="card" id="authPanel"><h2>Welcome to SK2 DATA</h2><p>Create an account or log in to continue.</p>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fc;color:#14213d;font-family:Arial,sans-serif}
+header{background:linear-gradient(120deg,#071b3b,#1769ff);color:#fff;padding:22px 16px}
+.wrap{max-width:980px;margin:auto}.brand{font-size:23px;font-weight:900}.tag{font-size:12px;color:#d9e8ff;margin-top:4px}
+main{padding:22px 15px}.card{background:#fff;border:1px solid #e1e8f3;border-radius:16px;padding:18px;box-shadow:0 8px 24px #163d750c;margin-bottom:16px}
+h1{font-size:26px;margin:20px 0 5px}h2{font-size:18px;margin:0 0 8px}p,.muted{color:#65738b;font-size:13px;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.stat{font-size:22px;font-weight:800;margin-top:9px}
+button{border:0;border-radius:10px;padding:13px 16px;font-weight:bold;cursor:pointer}.primary{background:#1769ff;color:#fff;width:100%;margin-top:15px}.secondary{background:#edf3ff;color:#1769ff}.danger{background:#fff0f0;color:#a22}
+.tabs{display:flex;background:#edf3ff;padding:4px;border-radius:10px;margin:16px 0}.tabs button{flex:1;background:transparent}.tabs .active{background:#fff;color:#1769ff}
+label{display:block;font-size:12px;font-weight:bold;margin:12px 0 6px}input{width:100%;padding:13px;border:1px solid #d8e2f0;border-radius:10px;font-size:15px}
+.notice{display:none;padding:12px;border-radius:9px;background:#eafaf3;color:#08764e;font-size:13px;margin-top:12px}.notice.show{display:block}.notice.error{background:#fff0f0;color:#a22}
+.hidden{display:none!important}.service{border:1px solid #e3eaf5;border-radius:12px;padding:15px;background:#fbfdff}.service strong{display:block;margin:7px 0}.service button{width:100%;margin-top:10px}.pill{display:inline-block;background:#fff4d8;color:#815500;padding:5px 8px;border-radius:20px;font-size:11px;font-weight:bold}
+.listrow{padding:12px 0;border-bottom:1px solid #edf1f7;font-size:13px}.listrow:last-child{border:0}
+footer{text-align:center;padding:20px;color:#8490a3;font-size:12px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}h1{font-size:23px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand">SK2 DATA</div><div class="tag">Your Connection, Our Priority</div></div></header>
+<main class="wrap">
+<section class="card" id="authPanel">
+<h2>Welcome to SK2 DATA</h2><p>Create an account or log in to continue.</p>
 <div class="tabs"><button id="signupTab" class="active" type="button">Create account</button><button id="loginTab" type="button">Log in</button></div>
-<form id="authForm"><div id="nameWrap"><label>Full name</label><input id="fullName" placeholder="Your full name" required></div>
+<form id="authForm">
+<div id="nameWrap"><label>Full name</label><input id="fullName" placeholder="Your full name" required></div>
 <div id="phoneWrap"><label>Phone number</label><input id="phone" inputmode="tel" placeholder="08012345678"></div>
 <label>Email address</label><input id="email" type="email" placeholder="you@example.com" required>
-<label>Password</label><input id="password" type="password" minlength="6" placeholder="At least 6 characters" required>
-<button class="primary" id="submitBtn">Create my account</button></form><div id="notice" class="notice"></div>
-<p class="small">Registration and login connect to Supabase. Payments, wallet funding and data delivery are not active yet.</p></section>
-<aside class="card"><h2>SK2 DATA services</h2><p>Planned customer features</p><div class="item">📶 Data bundles — MTN, Airtel, Glo and 9mobile</div><div class="item">📱 Airtime purchases</div><div class="item">👛 Secure wallet and transaction history</div><div class="item">🛡️ Customer accounts and protected admin dashboard</div><div id="userPanel" class="hidden"><p><b>Signed in:</b> <span id="userEmail"></span></p><button class="primary" id="logoutBtn" type="button">Log out</button></div></aside></div></div>
+<label>Password</label><input id="password" type="password" minlength="10" placeholder="At least 10 characters" required>
+<button class="primary" id="submitBtn" type="submit">Create my account</button>
+</form><div id="notice" class="notice"></div>
+<p class="muted">Customer registration and login are active. Wallet funding, payments and actual data delivery are not active yet.</p>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<div class="muted">CUSTOMER DASHBOARD</div><h1>Welcome, <span id="customerName">Customer</span>!</h1>
+<p id="customerEmail"></p><button class="secondary" id="logoutBtn" type="button">Log out</button>
+</div>
+<div class="grid">
+<div class="card"><div class="muted">WALLET BALANCE</div><div class="stat">Not activated</div><p>Wallet funding will be added after secure payment setup.</p></div>
+<div class="card"><div class="muted">ACCOUNT STATUS</div><div class="stat">Active</div><p>Your customer account is signed in.</p></div>
+</div>
+<div class="card"><h2>Our Services</h2><p>These services are being prepared. Please don't send money for purchases yet.</p>
+<div class="grid">
+<div class="service">📶 <strong>Buy Data</strong><span class="pill">Coming soon</span><p>MTN, Airtel, Glo and 9mobile bundles.</p><button class="secondary" disabled>Not available yet</button></div>
+<div class="service">📱 <strong>Buy Airtime</strong><span class="pill">Coming soon</span><p>Top up supported Nigerian networks.</p><button class="secondary" disabled>Not available yet</button></div>
+<div class="service">👛 <strong>Fund Wallet</strong><span class="pill">Coming soon</span><p>Secure wallet funding and payment confirmation.</p><button class="secondary" disabled>Not available yet</button></div>
+<div class="service">🧾 <strong>Transaction History</strong><span class="pill">Read-only</span><p>Your recorded transactions will appear below.</p></div>
+</div></div>
+<div class="card"><h2>Available Data Plans</h2><p>Plans will appear here when added by the administrator.</p><div id="plansList" class="muted">Loading plans…</div></div>
+<div class="card"><h2>Recent Transactions</h2><div id="transactionsList" class="muted">Loading your transactions…</div></div>
+<div id="dashNotice" class="notice"></div>
+</section>
+</main>
 <footer>© 2026 SK2 DATA · Your Connection, Our Priority</footer>
 <script>
 const SUPABASE_URL="https://ujzggwcjalksftlyoqdj.supabase.co";
@@ -21,10 +65,22 @@ const SUPABASE_PUBLISHABLE_KEY="sb_publishable_meRDD0GDWr4I8Hv0YcnuNw_X99UFkGy";
 // Never put a Supabase secret/service_role key in this browser file.
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 let mode="signup";const el=id=>document.getElementById(id);
-function note(msg,bad=false){el("notice").textContent=msg;el("notice").className="notice show"+(bad?" error":"");}
-function setMode(m){mode=m;el("signupTab").classList.toggle("active",m==="signup");el("loginTab").classList.toggle("active",m==="login");el("nameWrap").classList.toggle("hidden",m==="login");el("phoneWrap").classList.toggle("hidden",m==="login");el("submitBtn").textContent=m==="signup"?"Create my account":"Log in";el("notice").className="notice";}
+function note(msg,bad=false,target="notice"){el(target).textContent=msg;el(target).className="notice show"+(bad?" error":"");}
+function setMode(m){mode=m;el("signupTab").classList.toggle("active",m==="signup");el("loginTab").classList.toggle("active",m==="login");el("nameWrap").classList.toggle("hidden",m==="login");el("phoneWrap").classList.toggle("hidden",m==="login");el("fullName").required=m==="signup";el("submitBtn").textContent=m==="signup"?"Create my account":"Log in";el("notice").className="notice";}
 el("signupTab").onclick=()=>setMode("signup");el("loginTab").onclick=()=>setMode("login");
 el("authForm").onsubmit=async e=>{e.preventDefault();const b=el("submitBtn");b.disabled=true;try{const email=el("email").value.trim(),password=el("password").value;let result;if(mode==="signup"){const full_name=el("fullName").value.trim(),phone=el("phone").value.trim();if(phone&&!/^0\d{10}$/.test(phone)){note("Enter an 11-digit Nigerian phone number beginning with 0.",true);return;}result=await sb.auth.signUp({email,password,options:{data:{full_name,phone},emailRedirectTo:location.href.split("#")[0]}});if(!result.error)note(result.data.session?"Account created and signed in.":"Registration received. Check your email for a confirmation link.");}else{result=await sb.auth.signInWithPassword({email,password});if(!result.error)note("Login successful.");}if(result.error)throw result.error;}catch(err){note(err.message||"Please try again.",true);}finally{b.disabled=false;b.textContent=mode==="signup"?"Create my account":"Log in";}};
-async function refresh(){const {data}=await sb.auth.getSession();const s=data.session;el("authPanel").classList.toggle("hidden",!!s);el("userPanel").classList.toggle("hidden",!s);if(s)el("userEmail").textContent=s.user.email||"Customer";}
-el("logoutBtn").onclick=async()=>{const {error}=await sb.auth.signOut();if(error)note(error.message,true);await refresh();};sb.auth.onAuthStateChange(()=>refresh());refresh();
-</script></body></html>
+async function loadDashboard(user){
+ const meta=user.user_metadata||{};el("customerName").textContent=meta.full_name||"Customer";el("customerEmail").textContent=user.email||"";
+ el("plansList").textContent="No active plans have been added yet.";
+ const plans=await sb.from("data_plans").select("network,plan_name,price_kobo").eq("is_active",true).order("network");
+ if(!plans.error){if(plans.data.length){el("plansList").innerHTML="";plans.data.forEach(p=>{const d=document.createElement("div");d.className="listrow";d.textContent=p.network+" — "+p.plan_name+" — ₦"+(Number(p.price_kobo)/100).toLocaleString("en-NG");el("plansList").appendChild(d);});}}
+ else el("plansList").textContent="Plans are not available right now.";
+ const tx=await sb.from("transactions").select("transaction_type,network,amount_kobo,status,created_at").order("created_at",{ascending:false}).limit(5);
+ if(tx.error){el("transactionsList").textContent="Transaction history is temporarily unavailable.";return;}
+ if(!tx.data.length){el("transactionsList").textContent="You have no transactions yet.";}else{el("transactionsList").innerHTML="";tx.data.forEach(t=>{const d=document.createElement("div");d.className="listrow";d.textContent=(t.transaction_type||"Transaction")+" · "+(t.network||"")+" · ₦"+(Number(t.amount_kobo)/100).toLocaleString("en-NG")+" · "+t.status;el("transactionsList").appendChild(d);});}
+}
+async function refresh(){const {data}=await sb.auth.getSession();const user=data.session?.user;el("authPanel").classList.toggle("hidden",!!user);el("dashboard").classList.toggle("hidden",!user);if(user)await loadDashboard(user);}
+el("logoutBtn").onclick=async()=>{const {error}=await sb.auth.signOut();if(error)note(error.message,true,"dashNotice");await refresh();};
+sb.auth.onAuthStateChange(()=>{setTimeout(refresh,0);});refresh();
+</script>
+</body></html>
