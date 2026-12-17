@@ -158,14 +158,25 @@ async function loadAdmin(user){
 }
 async function refresh(){
   const {data,error}=await sb.auth.getSession();
-  if(error){note(error.message,true);return;}
-  const user=data.session?.user;
-  el("authPanel").classList.toggle("hidden",!!user);
   el("dashboard").classList.add("hidden");
   el("adminDashboard").classList.add("hidden");
-  if(!user)return;
+  if(error){
+    el("authPanel").classList.remove("hidden");
+    note("Could not check your sign-in session: "+error.message,true);
+    return;
+  }
+  const user=data.session?.user;
+  if(!user){
+    el("authPanel").classList.remove("hidden");
+    return;
+  }
   const roleResult=await sb.from("profiles").select("role").eq("id",user.id).maybeSingle();
-  if(roleResult.error){note("Could not verify account role: "+roleResult.error.message,true);return;}
+  if(roleResult.error){
+    el("authPanel").classList.remove("hidden");
+    note("Your account is signed in, but the dashboard could not verify your role: "+roleResult.error.message,true);
+    return;
+  }
+  el("authPanel").classList.add("hidden");
   if(roleResult.data?.role==="admin"){
     el("adminDashboard").classList.remove("hidden");
     await loadAdmin(user);
