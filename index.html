@@ -31,7 +31,7 @@ footer{text-align:center;padding:20px;color:#8490a3;font-size:12px}
 <div id="nameWrap"><label>Full name</label><input id="fullName" placeholder="Your full name" required></div>
 <div id="phoneWrap"><label>Phone number</label><input id="phone" inputmode="tel" placeholder="08012345678"></div>
 <label>Email address</label><input id="email" type="email" placeholder="you@example.com" required>
-<label>Password</label><input id="password" type="password" placeholder="Enter your password" required>
+<label>Password</label><input id="password" type="password" minlength="10" placeholder="At least 10 characters" required>
 <button class="primary" id="submitBtn" type="submit">Create my account</button>
 </form><div id="notice" class="notice"></div>
 <p class="muted">Customer registration and login are active. Wallet funding, payments and actual data delivery are not active yet.</p>
@@ -116,9 +116,210 @@ if(!window.supabase || !window.supabase.createClient){
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 let mode="signup";const el=id=>document.getElementById(id);
 function note(msg,bad=false,target="notice"){el(target).textContent=msg;el(target).className="notice show"+(bad?" error":"");}
-function setMode(m){mode=m;el("signupTab").classList.toggle("active",m==="signup");el("loginTab").classList.toggle("active",m==="login");el("nameWrap").classList.toggle("hidden",m==="login");el("phoneWrap").classList.toggle("hidden",m==="login");el("fullName").required=m==="signup";el("submitBtn").textContent=m==="signup"?"Create my account":"Log in";el("password").minLength=m==="signup"?10:1;el("password").placeholder=m==="signup"?"At least 10 characters":"Enter your password";el("notice").className="notice";}
+function setMode(m){mode=m;el("signupTab").classList.toggle("active",m==="signup");el("loginTab").classList.toggle("active",m==="login");el("nameWrap").classList.toggle("hidden",m==="login");el("phoneWrap").classList.toggle("hidden",m==="login");el("fullName").required=m==="signup";el("submitBtn").textContent=m==="signup"?"Create my account":"Log in";el("notice").className="notice";}
 el("signupTab").onclick=()=>setMode("signup");el("loginTab").onclick=()=>setMode("login");
-el("authForm").onsubmit=async e=>{e.preventDefault();const b=el("submitBtn");b.disabled=true;try{const email=el("email").value.trim(),password=el("password").value;let result;if(mode==="signup"){if(password.length<10)throw new Error("For a new account, use a password with at least 10 characters.");const full_name=el("fullName").value.trim(),phone=el("phone").value.trim();if(phone&&!/^0\d{10}$/.test(phone)){note("Enter an 11-digit Nigerian phone number beginning with 0.",true);return;}result=await sb.auth.signUp({email,password,options:{data:{full_name,phone},emailRedirectTo:location.href.split("#")[0]}});if(!result.error)note(result.data.session?"Account created and signed in.":"Registration received. Check your email for a confirmation link.");}else{result=await sb.auth.signInWithPassword({email,password});if(!result.error)note("Login successful.");}if(result.error)throw result.error;}catch(err){note(err.message||"Please try again.",true);}finally{b.disabled=false;b.textContent=mode==="signup"?"Create my account":"Log in";}};
+el("authForm").onsubmit=async e=>{e.preventDefault();const b=el("submitBtn");b.disabled=true;try{const email=el("email").value.trim(),password=el("password").value;let result;if(mode==="signup"){const full_name=el("fullName").value.trim(),phone=el("phone").value.trim();if(phone&&!/^0\d{10}$/.test(phone)){note("Enter an 11-digit Nigerian phone number beginning with 0.",true);return;}result=await sb.auth.signUp({email,password,options:{data:{full_name,phone},emailRedirectTo:location.href.split("#")[0]}});if(!result.error)note(result.data.session?"Account created and signed in.":"Registration received. Check your email for a confirmation link.");}else{result=await sb.auth.signInWithPassword({email,password});if(!result.error)note("Login successful.");}if(result.error)throw result.error;}catch(err){note(err.message||"Please try again.",true);}finally{b.disabled=false;b.textContent=mode==="signup"?"Create my account":"Log in";}};
+async function loadDashboard(user){
+ const meta=user.user_metadata||{};el("customerName").textContent=meta.full_name||"Customer";el("customerEmail").textContent=user.email||"";
+ el("plansList").textContent="No active plans have been added yet.";
+ const plans=await sb.from("data_plans").select("network,plan_name,price_kobo").eq("is_active",true).order("network");
+ if(!plans.error){if(plans.data.length){el("plansList").innerHTML="";plans.data.forEach(p=>{const d=document.createElement("div");d.className="listrow";d.textContent=p.network+" — "+p.plan_name+" — ₦"+(Number(p.price_kobo)/100).toLocaleString("en-NG");el("plansList").appendChild(d);});}}
+ else el("plansList").textContent="Plans are not available right now.";
+ const tx=await sb.from("transactions").select("transaction_type,network,amount_kobo,status,created_at").order("created_at",{ascending:false}).limit(5);
+ if(tx.error){el("transactionsList").textContent="Transaction history is temporarily unavailable.";return;}
+ if(!tx.data.length){el("transactionsList").textContent="You have no transactions yet.";}else{el("transactionsList").innerHTML="";tx.data.forEach(t=>{const d=document.createElement("div");d.className="listrow";d.textContent=(t.transaction_type||"Transaction")+" · "+(t.network||"")+" · ₦"+(Number(t.amount_kobo)/100).toLocaleString("en-NG")+" · "+t.status;el("transactionsList").appendChild(d);});}
+}
+function adminNote(msg,bad=false){note(msg,bad,"adminNotice");}
+async function loadAdmin(user){
+  el("adminEmail").textContent=user.email||"";
+  const [profiles,tx,successful,plans]=await Promise.all([
+    sb.from("profiles").select("id,full_name,phone,role,created_at").order("created_at",{ascending:false}).limit(100),
+    sb.from("transactions").select("transaction_type,network,recipient_phone,amount_kobo,status,created_at").order("created_at",{ascending:false}).limit(100),
+    sb.from("transactions").select("amount_kobo").eq("status","successful"),
+    sb.from("data_plans").select("network,plan_name,price_kobo,is_active").order("network")
+  ]);
+  if(profiles.error){adminNote("Could not load customers: "+profiles.error.message,true);return;}
+  if(tx.error){adminNote("Could not load transactions: "+tx.error.message,true);return;}
+  el("statCustomers").textContent=profiles.data.length+(profiles.data.length===100?"+":"");
+  el("statTransactions").textContent=tx.data.length+(tx.data.length===100?"+":"");
+  const sales=successful.error?null:successful.data.reduce((sum,t)=>sum+Number(t.amount_kobo||0),0);
+  el("statSales").textContent=sales===null?"Unavailable":"₦"+(sales/100).toLocaleString("en-NG",{maximumFractionDigits:2});
+  el("statSuccess").textContent=successful.error?"Unavailable":successful.data.length;
+  const customerBox=el("adminCustomers");customerBox.innerHTML="";
+  if(!profiles.data.length)customerBox.textContent="No customer profiles found.";
+  profiles.data.forEach(c=>{const d=document.createElement("div");d.className="listrow";d.textContent=(c.full_name||"Customer")+" · "+(c.phone||"No phone")+" · "+(c.role||"customer");customerBox.appendChild(d);});
+  const txBox=el("adminTransactions");txBox.innerHTML="";
+  if(!tx.data.length)txBox.textContent="No transactions recorded yet.";
+  tx.data.forEach(t=>{const d=document.createElement("div");d.className="listrow";d.textContent=(t.transaction_type||"Transaction")+" · "+(t.network||"")+" · "+(t.recipient_phone||"")+" · ₦"+(Number(t.amount_kobo||0)/100).toLocaleString("en-NG")+" · "+(t.status||"unknown")+" · "+new Date(t.created_at).toLocaleString();txBox.appendChild(d);});
+  const planBox=el("adminPlans");planBox.innerHTML="";
+  if(plans.error){planBox.textContent="Could not load plans: "+plans.error.message;return;}
+  if(!plans.data.length)planBox.textContent="No plans added yet.";
+  plans.data.forEach(p=>{const d=document.createElement("div");d.className="listrow";d.textContent=p.network+" · "+p.plan_name+" · ₦"+(Number(p.price_kobo)/100).toLocaleString("en-NG")+" · "+(p.is_active?"Active":"Inactive");planBox.appendChild(d);});
+}
+async function refresh(){
+  const {data,error}=await sb.auth.getSession();
+  if(error){note(error.message,true);return;}
+  const user=data.session?.user;
+  el("authPanel").classList.toggle("hidden",!!user);
+  el("dashboard").classList.add("hidden");
+  el("adminDashboard").classList.add("hidden");
+  if(!user)return;
+  const roleResult=await sb.from("profiles").select("role").eq("id",user.id).maybeSingle();
+  if(roleResult.error){note("Could not verify account role: "+roleResult.error.message,true);return;}
+  if(roleResult.data?.role==="admin"){
+    el("adminDashboard").classList.remove("hidden");
+    await loadAdmin(user);
+  }else{
+    el("dashboard").classList.remove("hidden");
+    await loadDashboard(user);
+  }
+}
+async function doLogout(target="dashNotice"){
+  const {error}=await sb.auth.signOut();
+  if(error)note(error.message,true,target);
+  await refresh();
+}
+el("logoutBtn").onclick=()=>doLogout();
+el("adminLogout").onclick=()=>doLogout("adminNotice");
+el("adminRefresh").onclick=async()=>{el("adminRefresh").disabled=true;await refresh();el("adminRefresh").disabled=false;};
+el("planForm").onsubmit=async e=>{
+  e.preventDefault();
+  const btn=el("addPlanBtn");btn.disabled=true;
+  try{
+    const price=Number(el("planPrice").value);
+    if(!Number.isFinite(price)||price<=0)throw new Error("Enter a valid price greater than zero.");
+    const {error}=await sb.from("data_plans").insert({
+      network:el("planNetwork").value,
+      plan_name:el("planName").value.trim(),
+      price_kobo:Math.round(price*100),
+      is_active:true
+    });
+    if(error)throw error;
+    adminNote("Plan added successfully.");
+    el("planForm").reset();
+    await refresh();
+  }catch(err){adminNote(err.message||"Could not add plan.",true);}
+  finally{btn.disabled=false;}
+};
+sb.auth.onAuthStateChange(()=>{setTimeout(refresh,0);});
+refresh();
+</script>
+</body></html> html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SK2 DATA | Customer Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fc;color:#14213d;font-family:Arial,sans-serif}
+header{background:linear-gradient(120deg,#071b3b,#1769ff);color:#fff;padding:22px 16px}
+.wrap{max-width:980px;margin:auto}.brand{font-size:23px;font-weight:900}.tag{font-size:12px;color:#d9e8ff;margin-top:4px}
+main{padding:22px 15px}.card{background:#fff;border:1px solid #e1e8f3;border-radius:16px;padding:18px;box-shadow:0 8px 24px #163d750c;margin-bottom:16px}
+h1{font-size:26px;margin:20px 0 5px}h2{font-size:18px;margin:0 0 8px}p,.muted{color:#65738b;font-size:13px;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.stat{font-size:22px;font-weight:800;margin-top:9px}
+button{border:0;border-radius:10px;padding:13px 16px;font-weight:bold;cursor:pointer}.primary{background:#1769ff;color:#fff;width:100%;margin-top:15px}.secondary{background:#edf3ff;color:#1769ff}.danger{background:#fff0f0;color:#a22}
+.tabs{display:flex;background:#edf3ff;padding:4px;border-radius:10px;margin:16px 0}.tabs button{flex:1;background:transparent}.tabs .active{background:#fff;color:#1769ff}
+label{display:block;font-size:12px;font-weight:bold;margin:12px 0 6px}input,select{width:100%;padding:13px;border:1px solid #d8e2f0;border-radius:10px;font-size:15px;background:#fff}
+.notice{display:none;padding:12px;border-radius:9px;background:#eafaf3;color:#08764e;font-size:13px;margin-top:12px}.notice.show{display:block}.notice.error{background:#fff0f0;color:#a22}
+.hidden{display:none!important}.service{border:1px solid #e3eaf5;border-radius:12px;padding:15px;background:#fbfdff}.service strong{display:block;margin:7px 0}.service button{width:100%;margin-top:10px}.pill{display:inline-block;background:#fff4d8;color:#815500;padding:5px 8px;border-radius:20px;font-size:11px;font-weight:bold}
+.listrow{padding:12px 0;border-bottom:1px solid #edf1f7;font-size:13px}.listrow:last-child{border:0}
+footer{text-align:center;padding:20px;color:#8490a3;font-size:12px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}h1{font-size:23px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand">SK2 DATA</div><div class="tag">Your Connection, Our Priority</div></div></header>
+<main class="wrap">
+<section class="card" id="authPanel">
+<h2>Welcome to SK2 DATA</h2><p>Create an account or log in to continue.</p>
+<div class="tabs"><button id="signupTab" class="active" type="button">Create account</button><button id="loginTab" type="button">Log in</button></div>
+<form id="authForm">
+<div id="nameWrap"><label>Full name</label><input id="fullName" placeholder="Your full name" required></div>
+<div id="phoneWrap"><label>Phone number</label><input id="phone" inputmode="tel" placeholder="08012345678"></div>
+<label>Email address</label><input id="email" type="email" placeholder="you@example.com" required>
+<label>Password</label><input id="password" type="password" minlength="10" placeholder="At least 10 characters" required>
+<button class="primary" id="submitBtn" type="submit">Create my account</button>
+</form><div id="notice" class="notice"></div>
+<p class="muted">Customer registration and login are active. Wallet funding, payments and actual data delivery are not active yet.</p>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<div class="muted">CUSTOMER DASHBOARD</div><h1>Welcome, <span id="customerName">Customer</span>!</h1>
+<p id="customerEmail"></p><button class="secondary" id="logoutBtn" type="button">Log out</button>
+</div>
+<div class="grid">
+<div class="card"><div class="muted">WALLET BALANCE</div><div class="stat">Not activated</div><p>Wallet funding will be added after secure payment setup.</p></div>
+<div class="card"><div class="muted">ACCOUNT STATUS</div><div class="stat">Active</div><p>Your customer account is signed in.</p></div>
+</div>
+<div class="card"><h2>Our Services</h2><p>These services are being prepared. Please don't send money for purchases yet.</p>
+<div class="grid">
+<div class="service">📶 <strong>Buy Data</strong><span class="pill">Coming soon</span><p>MTN, Airtel, Glo and 9mobile bundles.</p><button class="secondary" disabled>Not available yet</button></div>
+<div class="service">📱 <strong>Buy Airtime</strong><span class="pill">Coming soon</span><p>Top up supported Nigerian networks.</p><button class="secondary" disabled>Not available yet</button></div>
+<div class="service">👛 <strong>Fund Wallet</strong><span class="pill">Coming soon</span><p>Secure wallet funding and payment confirmation.</p><button class="secondary" disabled>Not available yet</button></div>
+<div class="service">🧾 <strong>Transaction History</strong><span class="pill">Read-only</span><p>Your recorded transactions will appear below.</p></div>
+</div></div>
+<div class="card"><h2>Available Data Plans</h2><p>Plans will appear here when added by the administrator.</p><div id="plansList" class="muted">Loading plans…</div></div>
+<div class="card"><h2>Recent Transactions</h2><div id="transactionsList" class="muted">Loading your transactions…</div></div>
+<div id="dashNotice" class="notice"></div>
+</section>
+
+<section id="adminDashboard" class="hidden">
+  <div class="card">
+    <div class="muted">PRIVATE ADMIN AREA</div>
+    <h1>SK2 DATA Admin</h1>
+    <p id="adminEmail"></p>
+    <button class="secondary" id="adminRefresh" type="button">Refresh dashboard</button>
+    <button class="danger" id="adminLogout" type="button">Log out</button>
+    <div id="adminNotice" class="notice"></div>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="muted">CUSTOMER PROFILES LOADED (MAX 100)</div><div class="stat" id="statCustomers">—</div></div>
+    <div class="card"><div class="muted">RECENT TRANSACTIONS LOADED (MAX 100)</div><div class="stat" id="statTransactions">—</div></div>
+    <div class="card"><div class="muted">SUCCESSFUL SALES IN LOADED RECORDS</div><div class="stat" id="statSales">—</div></div>
+    <div class="card"><div class="muted">SUCCESSFUL TRANSACTION COUNT</div><div class="stat" id="statSuccess">—</div></div>
+  </div>
+  <div class="card">
+    <h2>Recent transactions</h2>
+    <p>Records available under your current database policies.</p>
+    <div id="adminTransactions" class="muted">Loading…</div>
+  </div>
+  <div class="card">
+    <h2>Customers</h2>
+    <div id="adminCustomers" class="muted">Loading…</div>
+  </div>
+  <div class="card">
+    <h2>Add a data plan</h2>
+    <p>Enter the selling price in naira. This only publishes a plan; it does not connect to a data provider or process orders.</p>
+    <form id="planForm">
+      <label>Network</label>
+      <select id="planNetwork" required>
+        <option value="MTN">MTN</option><option value="Airtel">Airtel</option><option value="Glo">Glo</option><option value="9mobile">9mobile</option>
+      </select>
+      <label>Plan name</label><input id="planName" required placeholder="e.g. 1GB - 30 days">
+      <label>Selling price (₦)</label><input id="planPrice" type="number" min="1" step="0.01" required placeholder="e.g. 500">
+      <button class="primary" id="addPlanBtn" type="submit">Add active plan</button>
+    </form>
+    <div id="adminPlans" class="muted">Loading plans…</div>
+  </div>
+  <div class="card">
+    <h2>Important status</h2>
+    <p>Wallet funding, payment processing, automatic data delivery, airtime vending, refunds, and profit calculation are not activated. Do not accept customer payments until a trusted payment gateway and VTU provider are securely integrated.</p>
+  </div>
+</section>
+
+</main>
+<footer>© 2026 SK2 DATA · Your Connection, Our Priority</footer>
+<script>
+const SUPABASE_URL="https://ujzggwcjalksftlyoqdj.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_meRDD0GDWr4I8Hv0YcnuNw_X99UFkGy";
+// Never put a Supabase secret/service_role key in this browser file.
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+let mode="signup";const el=id=>document.getElementById(id);
+function note(msg,bad=false,target="notice"){el(target).textContent=msg;el(target).className="notice show"+(bad?" error":"");}
+function setMode(m){mode=m;el("signupTab").classList.toggle("active",m==="signup");el("loginTab").classList.toggle("active",m==="login");el("nameWrap").classList.toggle("hidden",m==="login");el("phoneWrap").classList.toggle("hidden",m==="login");el("fullName").required=m==="signup";el("submitBtn").textContent=m==="signup"?"Create my account":"Log in";el("notice").className="notice";}
+el("signupTab").onclick=()=>setMode("signup");el("loginTab").onclick=()=>setMode("login");
+el("authForm").onsubmit=async e=>{e.preventDefault();const b=el("submitBtn");b.disabled=true;try{const email=el("email").value.trim(),password=el("password").value;let result;if(mode==="signup"){const full_name=el("fullName").value.trim(),phone=el("phone").value.trim();if(phone&&!/^0\d{10}$/.test(phone)){note("Enter an 11-digit Nigerian phone number beginning with 0.",true);return;}result=await sb.auth.signUp({email,password,options:{data:{full_name,phone},emailRedirectTo:location.href.split("#")[0]}});if(!result.error)note(result.data.session?"Account created and signed in.":"Registration received. Check your email for a confirmation link.");}else{result=await sb.auth.signInWithPassword({email,password});if(!result.error)note("Login successful.");}if(result.error)throw result.error;}catch(err){note(err.message||"Please try again.",true);}finally{b.disabled=false;b.textContent=mode==="signup"?"Create my account":"Log in";}};
 async function loadDashboard(user){
  const meta=user.user_metadata||{};el("customerName").textContent=meta.full_name||"Customer";el("customerEmail").textContent=user.email||"";
  el("plansList").textContent="No active plans have been added yet.";
