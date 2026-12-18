@@ -123,7 +123,23 @@ async function loadDashboard(user){
  const meta=user.user_metadata||{};el("customerName").textContent=meta.full_name||"Customer";el("customerEmail").textContent=user.email||"";
  el("plansList").textContent="No active plans have been added yet.";
  const plans=await sb.from("data_plans").select("network,plan_name,price_kobo").eq("is_active",true).order("network");
- if(!plans.error){if(plans.data.length){el("plansList").innerHTML="";plans.data.forEach(p=>{const d=document.createElement("div");d.className="listrow";d.textContent=p.network+" — "+p.plan_name+" — ₦"+(Number(p.price_kobo)/100).toLocaleString("en-NG");el("plansList").appendChild(d);});}}
+ if(!plans.error){if(plans.data.length){el("plansList").innerHTML="";plans.data.forEach(p=>{
+   const d=document.createElement("div");d.className="listrow";
+   const details=document.createElement("div");
+   details.textContent=p.network+" — "+p.plan_name+" — ₦"+(Number(p.price_kobo)/100).toLocaleString("en-NG");
+   const buy=document.createElement("button");buy.type="button";buy.className="secondary";buy.textContent="Buy Data";
+   buy.style.marginTop="10px";buy.style.width="100%";
+   buy.onclick=()=>{
+     const phone=prompt("Enter the 11-digit Nigerian phone number for this TEST order:");
+     if(phone===null)return;
+     if(!/^0\\d{10}$/.test(phone.trim())){
+       note("Enter a valid 11-digit Nigerian phone number beginning with 0.",true,"dashNotice");
+       return;
+     }
+     note("TEST ONLY: Your selected "+p.network+" "+p.plan_name+" for "+phone.trim()+". No payment was taken and no data was delivered. Real purchases are not active yet.",false,"dashNotice");
+   };
+   d.appendChild(details);d.appendChild(buy);el("plansList").appendChild(d);
+ });}}
  else el("plansList").textContent="Plans are not available right now.";
  const tx=await sb.from("transactions").select("transaction_type,network,amount_kobo,status,created_at").order("created_at",{ascending:false}).limit(5);
  if(tx.error){el("transactionsList").textContent="Transaction history is temporarily unavailable.";return;}
