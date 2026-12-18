@@ -72,7 +72,12 @@ footer{text-align:center;padding:20px;color:#8490a3;font-size:12px}
     <div class="card"><div class="muted">RECENT TRANSACTIONS LOADED (MAX 100)</div><div class="stat" id="statTransactions">—</div></div>
     <div class="card"><div class="muted">SUCCESSFUL SALES IN LOADED RECORDS</div><div class="stat" id="statSales">—</div></div>
     <div class="card"><div class="muted">SUCCESSFUL TRANSACTION COUNT</div><div class="stat" id="statSuccess">—</div></div>
+    <div class="card"><div class="muted">TEST ORDERS IN LOADED RECORDS</div><div class="stat" id="statTestOrders">—</div></div>
+    <div class="card"><div class="muted">PENDING ORDERS IN LOADED RECORDS</div><div class="stat" id="statPending">—</div></div>
+    <div class="card"><div class="muted">FAILED ORDERS IN LOADED RECORDS</div><div class="stat" id="statFailed">—</div></div>
+    <div class="card"><div class="muted">TEST-ORDER VALUE (NOT REVENUE)</div><div class="stat" id="statTestValue">—</div></div>
   </div>
+  <div class="card"><p><strong>Reporting note:</strong> Test-order value is only the sum of test records in the latest 100 transactions loaded. It is not revenue, money received, or delivered data. Customer count is also limited to the latest 100 profiles.</p></div>
   <div class="card">
     <h2>Recent transactions</h2>
     <p>Records available under your current database policies.</p>
@@ -185,6 +190,14 @@ async function loadAdmin(user){
   const sales=successful.error?null:successful.data.reduce((sum,t)=>sum+Number(t.amount_kobo||0),0);
   el("statSales").textContent=sales===null?"Unavailable":"₦"+(sales/100).toLocaleString("en-NG",{maximumFractionDigits:2});
   el("statSuccess").textContent=successful.error?"Unavailable":successful.data.length;
+  const testOrders=tx.data.filter(t=>t.status==="test");
+  const pendingOrders=tx.data.filter(t=>t.status==="pending");
+  const failedOrders=tx.data.filter(t=>t.status==="failed");
+  const testValue=testOrders.reduce((sum,t)=>sum+Number(t.amount_kobo||0),0);
+  el("statTestOrders").textContent=testOrders.length;
+  el("statPending").textContent=pendingOrders.length;
+  el("statFailed").textContent=failedOrders.length;
+  el("statTestValue").textContent="₦"+(testValue/100).toLocaleString("en-NG",{maximumFractionDigits:2});
   const customerBox=el("adminCustomers");customerBox.innerHTML="";
   if(!profiles.data.length)customerBox.textContent="No customer profiles found.";
   profiles.data.forEach(c=>{const d=document.createElement("div");d.className="listrow";d.textContent=(c.full_name||"Customer")+" · "+(c.phone||"No phone")+" · "+(c.role||"customer");customerBox.appendChild(d);});
