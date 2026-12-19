@@ -43,7 +43,13 @@ footer{text-align:center;padding:20px;color:#8490a3;font-size:12px}
 <p id="customerEmail"></p><button class="secondary" id="logoutBtn" type="button">Log out</button>
 </div>
 <div class="grid">
-<div class="card"><div class="muted">WALLET BALANCE</div><div class="stat">Not activated</div><p>Wallet funding will be added after secure payment setup.</p></div>
+
+<div class="card">
+  <div class="muted">WALLET BALANCE</div>
+  <div class="stat" id="walletBalance">Loading...</div>
+  <p>Wallet funding is not yet available.</p>
+</div>
+
 <div class="card"><div class="muted">ACCOUNT STATUS</div><div class="stat">Active</div><p>Your customer account is signed in.</p></div>
 </div>
 <div class="card"><h2>Our Services</h2><p>These services are being prepared. Please don't send money for purchases yet.</p>
