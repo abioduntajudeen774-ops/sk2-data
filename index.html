@@ -130,56 +130,147 @@ function note(msg,bad=false,target="notice"){el(target).textContent=msg;el(targe
 function setMode(m){mode=m;el("signupTab").classList.toggle("active",m==="signup");el("loginTab").classList.toggle("active",m==="login");el("nameWrap").classList.toggle("hidden",m==="login");el("phoneWrap").classList.toggle("hidden",m==="login");el("fullName").required=m==="signup";el("submitBtn").textContent=m==="signup"?"Create my account":"Log in";el("password").minLength=m==="signup"?10:1;el("password").placeholder=m==="signup"?"At least 10 characters":"Enter your password";el("notice").className="notice";}
 el("signupTab").onclick=()=>setMode("signup");el("loginTab").onclick=()=>setMode("login");
 el("authForm").onsubmit=async e=>{e.preventDefault();const b=el("submitBtn");b.disabled=true;try{const email=el("email").value.trim(),password=el("password").value;let result;if(mode==="signup"){if(password.length<10)throw new Error("For a new account, use a password with at least 10 characters.");const full_name=el("fullName").value.trim(),phone=el("phone").value.trim();if(phone&&!/^0\d{10}$/.test(phone)){note("Enter an 11-digit Nigerian phone number beginning with 0.",true);return;}result=await sb.auth.signUp({email,password,options:{data:{full_name,phone},emailRedirectTo:location.href.split("#")[0]}});if(!result.error)note(result.data.session?"Account created and signed in.":"Registration received. Check your email for a confirmation link.");}else{result=await sb.auth.signInWithPassword({email,password});if(!result.error)note("Login successful.");}if(result.error)throw result.error;}catch(err){note(err.message||"Please try again.",true);}finally{b.disabled=false;b.textContent=mode==="signup"?"Create my account":"Log in";}};
+
 async function loadDashboard(user){
- const meta=user.user_metadata||{};el("customerName").textContent=meta.full_name||"Customer";el("customerEmail").textContent=user.email||"";
+ const meta=user.user_metadata||{};
+ el("customerName").textContent=meta.full_name||"Customer";
+ el("customerEmail").textContent=user.email||"";
+
+ // Load the customer's wallet balance (read-only)
+ el("walletBalance").textContent="Loading...";
+ const wallet=await sb.from("wallets")
+   .select("balance_kobo")
+   .eq("user_id",user.id)
+   .maybeSingle();
+
+ if(wallet.error){
+   el("walletBalance").textContent="Balance unavailable";
+ }else if(!wallet.data){
+   el("walletBalance").textContent="Wallet not set up";
+ }else{
+   const naira=Number(wallet.data.balance_kobo||0)/100;
+   el("walletBalance").textContent="₦"+naira.toLocaleString("en-NG",{
+     minimumFractionDigits:2,
+     maximumFractionDigits:2
+   });
+ }
+
+ // Load active data plans
  el("plansList").textContent="No active plans have been added yet.";
- const plans=await sb.from("data_plans").select("network,plan_name,price_kobo").eq("is_active",true).order("network");
- if(!plans.error){if(plans.data.length){el("plansList").innerHTML="";plans.data.forEach(p=>{
-   const d=document.createElement("div");d.className="listrow";
-   const details=document.createElement("div");
-   details.textContent=p.network+" — "+p.plan_name+" — ₦"+(Number(p.price_kobo)/100).toLocaleString("en-NG");
-   const buy=document.createElement("button");buy.type="button";buy.className="secondary";buy.textContent="Buy Data";
-   buy.style.marginTop="10px";buy.style.width="100%";
-   buy.onclick=async()=>{
-     const phone=prompt("Enter the 11-digit Nigerian phone number for this TEST order:");
-     if(phone===null)return;
-     if(!/^0\d{10}$/.test(phone.trim())){
-       note("Enter a valid 11-digit Nigerian phone number beginning with 0.",true,"dashNotice");
-       return;
-     }
-     buy.disabled=true;
-     buy.textContent="Saving test order…";
-     try{
-       const {error}=await sb.from("transactions").insert({
-         user_id:user.id,
-         transaction_type:"data",
-         network:p.network,
-         recipient_phone:phone.trim(),
-         amount_kobo:Number(p.price_kobo),
-         status:"test"
-       });
-       if(error)throw error;
-       note("TEST ORDER RECORDED: "+p.network+" "+p.plan_name+" for "+phone.trim()+". No payment was taken and no data was delivered.",false,"dashNotice");
-       const tx=await sb.from("transactions").select("transaction_type,network,amount_kobo,status,created_at").order("created_at",{ascending:false}).limit(5);
-       if(!tx.error){
-         const box=el("transactionsList");box.innerHTML="";
-         if(!tx.data.length)box.textContent="You have no transactions yet.";
-         tx.data.forEach(t=>{const row=document.createElement("div");row.className="listrow";row.textContent=(t.transaction_type||"Transaction")+" · "+(t.network||"")+" · ₦"+(Number(t.amount_kobo)/100).toLocaleString("en-NG")+" · "+t.status;box.appendChild(row);});
-       }
-     }catch(err){
-       note("Could not record the test order: "+(err.message||"Please try again."),true,"dashNotice");
-     }finally{
-       buy.disabled=false;
+ const plans=await sb.from("data_plans")
+   .select("network,plan_name,price_kobo")
+   .eq("is_active",true)
+   .order("network");
+
+ if(!plans.error){
+   if(plans.data.length){
+     el("plansList").innerHTML="";
+     plans.data.forEach(p=>{
+       const d=document.createElement("div");
+       d.className="listrow";
+       const details=document.createElement("div");
+       details.textContent=p.network+" — "+p.plan_name+" — ₦"+
+         (Number(p.price_kobo)/100).toLocaleString("en-NG");
+
+       const buy=document.createElement("button");
+       buy.type="button";
+       buy.className="secondary";
        buy.textContent="Buy Data";
-     }
-   };
-   d.appendChild(details);d.appendChild(buy);el("plansList").appendChild(d);
- });}}
- else el("plansList").textContent="Plans are not available right now.";
- const tx=await sb.from("transactions").select("transaction_type,network,amount_kobo,status,created_at").order("created_at",{ascending:false}).limit(5);
- if(tx.error){el("transactionsList").textContent="Transaction history is temporarily unavailable.";return;}
- if(!tx.data.length){el("transactionsList").textContent="You have no transactions yet.";}else{el("transactionsList").innerHTML="";tx.data.forEach(t=>{const d=document.createElement("div");d.className="listrow";d.textContent=(t.transaction_type||"Transaction")+" · "+(t.network||"")+" · ₦"+(Number(t.amount_kobo)/100).toLocaleString("en-NG")+" · "+t.status;el("transactionsList").appendChild(d);});}
+       buy.style.marginTop="10px";
+       buy.style.width="100%";
+
+       buy.onclick=async()=>{
+         const phone=prompt("Enter the 11-digit Nigerian phone number for this TEST order:");
+         if(phone===null)return;
+
+         if(!/^0\d{10}$/.test(phone.trim())){
+           note("Enter a valid 11-digit Nigerian phone number beginning with 0.",true,"dashNotice");
+           return;
+         }
+
+         buy.disabled=true;
+         buy.textContent="Saving test order…";
+
+         try{
+           const {error}=await sb.from("transactions").insert({
+             user_id:user.id,
+             transaction_type:"data",
+             network:p.network,
+             recipient_phone:phone.trim(),
+             amount_kobo:Number(p.price_kobo),
+             status:"test"
+           });
+
+           if(error)throw error;
+
+           note("TEST ORDER RECORDED: "+p.network+" "+p.plan_name+
+             " for "+phone.trim()+". No payment was taken and no data was delivered.",
+             false,"dashNotice");
+
+           const tx=await sb.from("transactions")
+             .select("transaction_type,network,amount_kobo,status,created_at")
+             .order("created_at",{ascending:false})
+             .limit(5);
+
+           if(!tx.error){
+             const box=el("transactionsList");
+             box.innerHTML="";
+             if(!tx.data.length)box.textContent="You have no transactions yet.";
+
+             tx.data.forEach(t=>{
+               const row=document.createElement("div");
+               row.className="listrow";
+               row.textContent=(t.transaction_type||"Transaction")+" · "+
+                 (t.network||"")+" · ₦"+
+                 (Number(t.amount_kobo)/100).toLocaleString("en-NG")+" · "+t.status;
+               box.appendChild(row);
+             });
+           }
+         }catch(err){
+           note("Could not record the test order: "+
+             (err.message||"Please try again."),true,"dashNotice");
+         }finally{
+           buy.disabled=false;
+           buy.textContent="Buy Data";
+         }
+       };
+
+       d.appendChild(details);
+       d.appendChild(buy);
+       el("plansList").appendChild(d);
+     });
+   }
+ }else{
+   el("plansList").textContent="Plans are not available right now.";
+ }
+
+ // Load recent transactions
+ const tx=await sb.from("transactions")
+   .select("transaction_type,network,amount_kobo,status,created_at")
+   .order("created_at",{ascending:false})
+   .limit(5);
+
+ if(tx.error){
+   el("transactionsList").textContent="Transaction history is temporarily unavailable.";
+   return;
+ }
+
+ if(!tx.data.length){
+   el("transactionsList").textContent="You have no transactions yet.";
+ }else{
+   el("transactionsList").innerHTML="";
+   tx.data.forEach(t=>{
+     const d=document.createElement("div");
+     d.className="listrow";
+     d.textContent=(t.transaction_type||"Transaction")+" · "+
+       (t.network||"")+" · ₦"+
+       (Number(t.amount_kobo)/100).toLocaleString("en-NG")+" · "+t.status;
+     el("transactionsList").appendChild(d);
+   });
+ }
 }
+
+  
 function adminNote(msg,bad=false){note(msg,bad,"adminNotice");}
 async function loadAdmin(user){
   el("adminEmail").textContent=user.email||"";
