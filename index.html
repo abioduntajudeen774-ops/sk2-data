@@ -280,7 +280,7 @@ async function loadAdmin(user){
     sb.from("profiles").select("id,full_name,phone,role,created_at").order("created_at",{ascending:false}).limit(100),
     sb.from("transactions").select("id,transaction_type,network,recipient_phone,amount_kobo,status,created_at").order("created_at",{ascending:false}).limit(100),
     sb.from("transactions").select("amount_kobo").eq("status","successful"),
-    sb.from("data_plans").select("network,plan_name,price_kobo,is_active").order("network")
+    sb.from("data_plans").select("id,network,plan_name,price_kobo,is_active").order("network")
   ]);
 
   if(profiles.error){adminNote("Could not load customers: "+profiles.error.message,true);return;}
@@ -437,9 +437,39 @@ async function loadAdmin(user){
   plans.data.forEach(p=>{
     const d=document.createElement("div");
     d.className="listrow";
-    d.textContent=p.network+" · "+p.plan_name+" · ₦"+
+
+    const details=document.createElement("div");
+    details.textContent=p.network+" · "+p.plan_name+" · ₦"+
       (Number(p.price_kobo)/100).toLocaleString("en-NG")+" · "+
       (p.is_active?"Active":"Inactive");
+
+    const toggle=document.createElement("button");
+    toggle.type="button";
+    toggle.className="secondary";
+    toggle.style.marginTop="8px";
+    toggle.textContent=p.is_active?"Deactivate plan":"Activate plan";
+
+    toggle.onclick=async()=>{
+      toggle.disabled=true;
+      toggle.textContent="Updating...";
+
+      const {error}=await sb.from("data_plans")
+        .update({is_active:!p.is_active})
+        .eq("id",p.id);
+
+      if(error){
+        adminNote("Could not update plan: "+error.message,true);
+        toggle.disabled=false;
+        toggle.textContent=p.is_active?"Deactivate plan":"Activate plan";
+        return;
+      }
+
+      adminNote("Plan status updated successfully.");
+      await loadAdmin(user);
+    };
+
+    d.appendChild(details);
+    d.appendChild(toggle);
     planBox.appendChild(d);
   });
 }
