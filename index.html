@@ -272,56 +272,178 @@ async function loadDashboard(user){
 
   
 function adminNote(msg,bad=false){note(msg,bad,"adminNotice");}
+
 async function loadAdmin(user){
   el("adminEmail").textContent=user.email||"";
+
   const [profiles,tx,successful,plans]=await Promise.all([
     sb.from("profiles").select("id,full_name,phone,role,created_at").order("created_at",{ascending:false}).limit(100),
     sb.from("transactions").select("id,transaction_type,network,recipient_phone,amount_kobo,status,created_at").order("created_at",{ascending:false}).limit(100),
     sb.from("transactions").select("amount_kobo").eq("status","successful"),
     sb.from("data_plans").select("network,plan_name,price_kobo,is_active").order("network")
   ]);
+
   if(profiles.error){adminNote("Could not load customers: "+profiles.error.message,true);return;}
   if(tx.error){adminNote("Could not load transactions: "+tx.error.message,true);return;}
+
   el("statCustomers").textContent=profiles.data.length+(profiles.data.length===100?"+":"");
   el("statTransactions").textContent=tx.data.length+(tx.data.length===100?"+":"");
+
   const sales=successful.error?null:successful.data.reduce((sum,t)=>sum+Number(t.amount_kobo||0),0);
   el("statSales").textContent=sales===null?"Unavailable":"₦"+(sales/100).toLocaleString("en-NG",{maximumFractionDigits:2});
   el("statSuccess").textContent=successful.error?"Unavailable":successful.data.length;
+
   const testOrders=tx.data.filter(t=>t.status==="test");
   const pendingOrders=tx.data.filter(t=>t.status==="pending");
   const failedOrders=tx.data.filter(t=>t.status==="failed");
   const testValue=testOrders.reduce((sum,t)=>sum+Number(t.amount_kobo||0),0);
+
   el("statTestOrders").textContent=testOrders.length;
   el("statPending").textContent=pendingOrders.length;
   el("statFailed").textContent=failedOrders.length;
   el("statTestValue").textContent="₦"+(testValue/100).toLocaleString("en-NG",{maximumFractionDigits:2});
-  const customerBox=el("adminCustomers");customerBox.innerHTML="";
+
+  const customerBox=el("adminCustomers");
+  customerBox.innerHTML="";
   if(!profiles.data.length)customerBox.textContent="No customer profiles found.";
-  profiles.data.forEach(c=>{const d=document.createElement("div");d.className="listrow";d.textContent=(c.full_name||"Customer")+" · "+(c.phone||"No phone")+" · "+(c.role||"customer");customerBox.appendChild(d);});
-  const txBox=el("adminTransactions");txBox.innerHTML="";
-  if(!tx.data.length)txBox.textContent="No transactions recorded yet.";
-  tx.data.forEach(t=>{
-    const d=document.createElement("div");d.className="listrow";
-    const details=document.createElement("span");
-    details.textContent=(t.transaction_type||"Transaction")+" · "+(t.network||"")+" · "+(t.recipient_phone||"")+" · ₦"+(Number(t.amount_kobo||0)/100).toLocaleString("en-NG")+" · "+(t.status||"unknown")+" · "+new Date(t.created_at).toLocaleString();
-    d.appendChild(details);
-    if(t.status==="test"){
-      const fail=document.createElement("button");fail.type="button";fail.className="secondary";fail.textContent="Mark failed";
-      fail.onclick=async()=>{
-        fail.disabled=true;fail.textContent="Updating…";
-        const result=await sb.from("transactions").update({status:"failed"}).eq("id",t.id);
-        if(result.error){adminNote("Could not update test order: "+result.error.message,true);fail.disabled=false;fail.textContent="Mark failed";return;}
-        adminNote("Test order marked failed. No payment or data delivery occurred.");await loadAdmin(user);
-      };
-      d.appendChild(fail);
-    }
-    txBox.appendChild(d);
+
+  profiles.data.forEach(c=>{
+    const d=document.createElement("div");
+    d.className="listrow";
+    d.textContent=(c.full_name||"Customer")+" · "+(c.phone||"No phone")+" · "+(c.role||"customer");
+    customerBox.appendChild(d);
   });
-  const planBox=el("adminPlans");planBox.innerHTML="";
-  if(plans.error){planBox.textContent="Could not load plans: "+plans.error.message;return;}
+
+  // Order search and status filter
+  const txBox=el("adminTransactions");
+  txBox.innerHTML="";
+
+  const controls=document.createElement("div");
+  controls.style.display="grid";
+  controls.style.gap="10px";
+  controls.style.marginBottom="12px";
+
+  const search=document.createElement("input");
+  search.type="search";
+  search.placeholder="Search phone number or network...";
+  search.setAttribute("aria-label","Search orders");
+
+  const filter=document.createElement("select");
+  filter.setAttribute("aria-label","Filter orders by status");
+
+  [
+    ["all","All statuses"],
+    ["pending","Pending"],
+    ["test","Test"],
+    ["successful","Successful"],
+    ["failed","Failed"]
+  ].forEach(([value,label])=>{
+    const option=document.createElement("option");
+    option.value=value;
+    option.textContent=label;
+    filter.appendChild(option);
+  });
+
+  controls.appendChild(search);
+  controls.appendChild(filter);
+  txBox.appendChild(controls);
+
+  const results=document.createElement("div");
+  txBox.appendChild(results);
+
+  function renderOrders(){
+    results.innerHTML="";
+
+    const term=search.value.trim().toLowerCase();
+    const status=filter.value;
+
+    const matching=tx.data.filter(t=>{
+      const text=[
+        t.recipient_phone,
+        t.network,
+        t.transaction_type,
+        t.status
+      ].join(" ").toLowerCase();
+
+      return text.includes(term)&&(status==="all"||t.status===status);
+    });
+
+    if(!matching.length){
+      results.textContent="No matching orders found.";
+      return;
+    }
+
+    matching.forEach(t=>{
+      const d=document.createElement("div");
+      d.className="listrow";
+
+      const details=document.createElement("div");
+      details.textContent=
+        (t.transaction_type||"Transaction")+" · "+
+        (t.network||"")+" · "+
+        (t.recipient_phone||"")+" · ₦"+
+        (Number(t.amount_kobo||0)/100).toLocaleString("en-NG")+
+        " · "+(t.status||"unknown")+" · "+
+        new Date(t.created_at).toLocaleString();
+
+      d.appendChild(details);
+
+      if(t.status==="test"){
+        const fail=document.createElement("button");
+        fail.type="button";
+        fail.className="secondary";
+        fail.textContent="Mark as failed";
+        fail.style.marginTop="8px";
+
+        fail.onclick=async()=>{
+          fail.disabled=true;
+
+          const {error}=await sb.from("transactions")
+            .update({status:"failed"})
+            .eq("id",t.id)
+            .eq("status","test");
+
+          if(error){
+            adminNote("Could not update order: "+error.message,true);
+            fail.disabled=false;
+            return;
+          }
+
+          adminNote("Test order marked failed. No payment or data delivery occurred.");
+          await loadAdmin(user);
+        };
+
+        d.appendChild(fail);
+      }
+
+      results.appendChild(d);
+    });
+  }
+
+  search.addEventListener("input",renderOrders);
+  filter.addEventListener("change",renderOrders);
+  renderOrders();
+
+  const planBox=el("adminPlans");
+  planBox.innerHTML="";
+
+  if(plans.error){
+    planBox.textContent="Could not load plans: "+plans.error.message;
+    return;
+  }
+
   if(!plans.data.length)planBox.textContent="No plans added yet.";
-  plans.data.forEach(p=>{const d=document.createElement("div");d.className="listrow";d.textContent=p.network+" · "+p.plan_name+" · ₦"+(Number(p.price_kobo)/100).toLocaleString("en-NG")+" · "+(p.is_active?"Active":"Inactive");planBox.appendChild(d);});
+
+  plans.data.forEach(p=>{
+    const d=document.createElement("div");
+    d.className="listrow";
+    d.textContent=p.network+" · "+p.plan_name+" · ₦"+
+      (Number(p.price_kobo)/100).toLocaleString("en-NG")+" · "+
+      (p.is_active?"Active":"Inactive");
+    planBox.appendChild(d);
+  });
 }
+
 async function refresh(){
   const {data,error}=await sb.auth.getSession();
   el("dashboard").classList.add("hidden");
